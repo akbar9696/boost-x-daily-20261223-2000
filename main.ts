@@ -43,6 +43,12 @@ for (const item of list) {
 const owners = new Set(entries.map((entry) => entry.handle));
 if (owners.size !== 1) reject("every post must belong to the same account");
 if (owners.has("makefunai")) reject("the house account cannot enter its own pool");
+// A quote from before this round's pool floor cannot answer a pool post,
+// so refuse recycled addresses instead of letting the grader drop them.
+const poolFloor = 2134386836470653401n;
+if (entries.some((entry) => entry.id <= poolFloor)) {
+  reject("every post must be newer than the pool floor post");
+}
 if (new Set(entries.map((entry) => entry.id)).size !== entries.length) {
   reject("post ids must all differ");
 }
