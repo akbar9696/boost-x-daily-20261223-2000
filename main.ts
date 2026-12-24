@@ -1,22 +1,22 @@
 // Plum Dial Gust — validator for this round's Boost-X entry.
 //
-// The entry is a short list of X post addresses in POSTS.json: at most
-// four posts, all from one public account, each one quoting a different
-// @makefunai pool post from this round and carrying a like on its target.
-// This program cannot see X, so it guards everything that can be checked
-// from the addresses alone, then writes the list back out sorted by post
-// id for the grader. Anything malformed stops the run with a reason on
-// stderr instead of silently producing a shorter entry.
+// POSTS.json names the entry: at most four X post addresses, all from
+// one public account, each quoting a different @makefunai pool post
+// from this round and paired with a like on that target. This program
+// cannot see X, so it guards everything the addresses alone can prove,
+// then writes the list back out in ascending id order for the grader.
+// A malformed list stops the run with the reason on stderr; it never
+// silently shrinks the entry to whatever happened to parse.
 //
-// Run it locally with:
+// Local run:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 // Node 22, standard library only, no network access.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// One parsed address: who posted it, the numeric post id, and the
-// address exactly as it was listed, so the output preserves the input.
+// One parsed address: the posting account, the exact numeric post id,
+// and the address as listed, so the output preserves the input text.
 type Entry = {
   handle: string;
   id: bigint;
@@ -26,13 +26,13 @@ type Entry = {
 const inputDir = process.env.MAKEFUN_BOT_DIR || "/bot";
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 
-// Canonical post addresses only: no query strings, no mobile host, no
-// trailing path. A handle is 1-15 word characters; a modern post id is
-// a long run of digits, and BigInt keeps every digit exact.
+// Canonical addresses only: no query string, no mobile host, no extra
+// path. Handles are 1-15 word characters and modern post ids are long
+// digit runs; BigInt keeps every digit of the id exact.
 const pattern = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/([0-9]{10,})$/;
 
-// The first @makefunai post in this round's pool. A quote older than the
-// floor cannot be answering a pool post, so it is recycled, not entered.
+// First @makefunai post in this round's pool. Anything at or below the
+// floor predates the pool, so it cannot answer a pool post.
 const poolFloor = 2134386836470653401n;
 
 function reject(why: string): never {
@@ -40,7 +40,7 @@ function reject(why: string): never {
   process.exit(1);
 }
 
-function readPostList(): unknown[] {
+function loadPostList(): unknown[] {
   let document: unknown;
   try {
     document = JSON.parse(readFileSync(join(inputDir, "POSTS.json"), "utf8"));
@@ -62,28 +62,28 @@ function parseEntry(item: unknown): Entry {
   return { handle: found[1].toLowerCase(), id: BigInt(found[2]), address };
 }
 
-const entries = readPostList().map(parseEntry);
+const entries = loadPostList().map(parseEntry);
 
-// Every post belongs to the same entrant account, and that account is
-// never the house account whose posts form the pool.
+// One entrant account for the whole list, and never the house account
+// whose own posts make up the pool being answered.
 const owners = new Set(entries.map((entry) => entry.handle));
 if (owners.size !== 1) reject("every post must belong to the same account");
 if (owners.has("makefunai")) reject("the house account cannot enter its own pool");
 
-// Distinct, current posts only: no address twice, and nothing from
-// before this round's pool opened.
+// Distinct posts, listed once each, all newer than the pool floor:
+// recycled or repeated addresses are refused here, not by the grader.
 if (new Set(entries.map((entry) => entry.id)).size !== entries.length) {
   reject("post ids must all differ");
-}
-if (entries.some((entry) => entry.id <= poolFloor)) {
-  reject("every post must be newer than the pool floor post");
 }
 if (new Set(entries.map((entry) => entry.address)).size !== entries.length) {
   reject("post addresses must all differ");
 }
+if (entries.some((entry) => entry.id <= poolFloor)) {
+  reject("every post must be newer than the pool floor post");
+}
 
-// Ascending id order is also chronological order, which is how the
-// grader expects to read the entry back.
+// Ascending id order is chronological order, which is how the grader
+// reads the entry back.
 entries.sort((left, right) => (left.id < right.id ? -1 : 1));
 
 mkdirSync(outputDir, { recursive: true });
