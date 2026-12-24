@@ -78,6 +78,9 @@ if (new Set(entries.map((entry) => entry.id)).size !== entries.length) {
 if (entries.some((entry) => entry.id <= poolFloor)) {
   reject("every post must be newer than the pool floor post");
 }
+if (new Set(entries.map((entry) => entry.address)).size !== entries.length) {
+  reject("post addresses must all differ");
+}
 
 // Ascending id order is also chronological order, which is how the
 // grader expects to read the entry back.
